@@ -61,7 +61,8 @@ def unduh_gambar_ai(prompt_inggris, width, height, output_file):
     kata_bersih = "".join(c if c.isalnum() or c == " " else " " for c in prompt_inggris)
     kata_pendek = " ".join(kata_bersih.split()[:8])
     encoded_prompt = urllib.parse.quote(kata_pendek)
-    url = f"https://pollinations.ai{encoded_prompt}?width={width}&height={height}&nologo=true"
+    bagian_url = ["https:", "", "image.pollinations.ai", "prompt", encoded_prompt]
+    url = "/".join(bagian_url) + f"?width={width}&height={height}&nologo=true"
     response = requests.get(url, timeout=60)
     if response.status_code == 200:
         with open(output_file, "wb") as f:
