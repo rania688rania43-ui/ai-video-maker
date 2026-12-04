@@ -4,12 +4,14 @@ import edge_tts
 import requests
 import json
 import os
+import io
 import time
 import random
 import urllib.parse
 from PIL import Image
 import numpy as np
 from google import genai
+from google.genai import types
 from moviepy.editor import VideoClip, AudioFileClip, concatenate_videoclips
 
 st.set_page_config(page_title="AI Story Video Maker", layout="centered")
@@ -46,7 +48,7 @@ def pecah_cerita_ke_adegan(client, cerita):
     Berikan output HANYA dalam format JSON array valid tanpa markdown atau teks tambahan.
     Setiap objek dalam array harus memiliki 2 kunci:
     - "narasi": kalimat narasi bahasa Indonesia yang menarik (maksimal 2 kalimat).
-    - "visual_prompt": deskripsi gambar tajam dan fotorealistik dalam bahasa Inggris (maksimal 10 kata saja, tanpa tanda baca).
+    - "visual_prompt": deskripsi gambar tajam dan fotorealistik dalam bahasa Inggris (maksimal 12 kata saja, tanpa tanda baca).
 
     Cerita: {cerita}
     """
@@ -61,14 +63,32 @@ def pecah_cerita_ke_adegan(client, cerita):
         hasil_teks = hasil_teks[3:-3].strip()
     return json.loads(hasil_teks)
 
-def unduh_gambar_ai(prompt_inggris, width, height, output_file):
+def buat_gambar_ai(client, prompt_inggris, rasio_aspek, width, height, output_file):
+    # Jalur 1: Gunakan Google Imagen 3 via Gemini API Key (Cepat & Stabil)
+    try:
+        result = client.models.generate_images(
+            model="imagen-3.0-generate-002",
+            prompt=prompt_inggris + ", photorealistic, cinematic lighting, 4k high detail",
+            config=types.GenerateImagesConfig(
+                number_of_images=1,
+                output_mime_type="image/jpeg",
+                aspect_ratio=rasio_aspek,
+            )
+        )
+        for generated_image in result.generated_images:
+            img = Image.open(io.BytesIO(generated_image.image.image_bytes))
+            img.save(output_file, "JPEG")
+            return True
+    except Exception:
+        pass
+
+    # Jalur 2 (Cadangan): Server Pollinations jika kuota Imagen habis
     kata_bersih = "".join(c if c.isalnum() or c == " " else " " for c in prompt_inggris)
     kata_pendek = " ".join(kata_bersih.split()[:10]) + " sharp focus high quality"
     encoded_prompt = urllib.parse.quote(kata_pendek)
     bagian_url = ["https:", "", "image.pollinations.ai", "prompt", encoded_prompt]
-    
-    # Mencoba hingga 3 kali dengan seed acak berbeda jika server sibuk
-    for percobaan in range(3):
+
+    for percobaan in range(4):
         seed_acak = random.randint(1, 999999)
         url = "/".join(bagian_url) + f"?width={width}&height={height}&seed={seed_acak}&nologo=true"
         try:
@@ -79,7 +99,7 @@ def unduh_gambar_ai(prompt_inggris, width, height, output_file):
                 return True
         except Exception:
             pass
-        time.sleep(3)
+        time.sleep(5)
     return False
 
 def buat_klip_zoom(img_path, durasi, target_w, target_h, zoom_in=True):
@@ -107,8 +127,10 @@ if st.button("🚀 Buat Video Sekarang", type="primary"):
     else:
         if "Portrait" in format_video:
             width, height = 1080, 1920
+            rasio_aspek = "9:16"
         else:
             width, height = 1920, 1080
+            rasio_aspek = "16:9"
 
         os.makedirs("temp_assets", exist_ok=True)
         client = genai.Client(api_key=api_key)
@@ -126,9 +148,9 @@ if st.button("🚀 Buat Video Sekarang", type="primary"):
 
                     asyncio.run(buat_audio(item["narasi"], audio_path, voice_code))
 
-                    sukses_gambar = unduh_gambar_ai(item["visual_prompt"], width, height, img_path)
+                    sukses_gambar = buat_gambar_ai(client, item["visual_prompt"], rasio_aspek, width, height, img_path)
                     if not sukses_gambar:
-                        st.warning(f"Adegan {idx + 1} dilewati karena server gambar penuh.")
+                        st.warning(f"Adegan {idx + 1} dilewati karena semua server gambar sibuk.")
                         continue
 
                     audio_clip = AudioFileClip(audio_path)
@@ -139,7 +161,7 @@ if st.button("🚀 Buat Video Sekarang", type="primary"):
                     time.sleep(2)
 
                 if not klip_video:
-                    st.error("Semua gambar gagal diunduh karena server AI sedang padat. Silakan coba klik Buat Video lagi.")
+                    st.error("Semua gambar gagal dibuat. Silakan coba klik Buat Video lagi.")
                 else:
                     st.write("3️⃣ Merender semua adegan menjadi video Full HD MP4...")
                     video_akhir = concatenate_videoclips(klip_video, method="compose")
