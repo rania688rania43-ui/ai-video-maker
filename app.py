@@ -62,7 +62,8 @@ def pecah_cerita_ke_adegan(client, cerita):
     return json.loads(hasil_teks)
 
 def unduh_gambar_ai(prompt_inggris, width, height, output_file):
-    encoded_prompt = urllib.parse.quote(prompt_inggris)
+    prompt_pendek = prompt_inggris[:150].replace("/", " ")
+    encoded_prompt = urllib.parse.quote(prompt_pendek)
     url = f"https://pollinations.ai{encoded_prompt}?width={width}&height={height}&nologo=true"
     response = requests.get(url, timeout=60)
     if response.status_code == 200:
