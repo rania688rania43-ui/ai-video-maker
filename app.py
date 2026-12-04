@@ -51,7 +51,7 @@ def pecah_cerita_ke_adegan(client, cerita):
     Cerita: {cerita}
     """
     response = client.models.generate_content(
-        model="gemini-2.5-flash",
+        model="gemini-3.5-flash-lite",
         contents=prompt,
     )
     hasil_teks = response.text.strip()
